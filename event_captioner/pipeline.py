@@ -1,5 +1,6 @@
 from pathlib import Path
 from typing import Dict, Any, List
+import traceback
 
 from tqdm import tqdm
 
@@ -115,7 +116,10 @@ class EventCaptionPipeline:
             tmp_dir = Path(tmp)
 
             for event_index, event in enumerate(tqdm(events, desc=f"Captioning {video_id}")):
+                stage = "init"
+                clip_path = None
                 try:
+                    stage = "validate_event"
                     validate_event_item(event, event_path, event_index)
 
                     event_id = event.get("event_id", event_index)
@@ -125,16 +129,19 @@ class EventCaptionPipeline:
                     if end_sec <= start_sec:
                         raise ValueError(f"Invalid event time: start={start_sec}, end={end_sec}")
 
+                    stage = "collect_subtitles"
                     event_subtitles = collect_event_subtitles(
                         subtitles=subtitles,
                         event_start_sec=start_sec,
                         event_end_sec=end_sec,
                         video_fps=fps,
                     )
+                    stage = "build_prompt"
                     subtitle_block = format_subtitle_block(event_subtitles)
                     prompt = self.prompt_builder.build(subtitle_block)
 
                     clip_path = tmp_dir / f"{video_id}_event_{event_id}.mp4"
+                    stage = "cut_event_clip"
                     cut_event_clip(
                         video_path=video_path,
                         start_sec=start_sec,
@@ -144,6 +151,7 @@ class EventCaptionPipeline:
                         loglevel=self.config.ffmpeg_loglevel,
                     )
 
+                    stage = "caption_clip"
                     caption, raw_response = self.captioner.caption_clip(clip_path, prompt)
 
                     item = {
@@ -155,6 +163,7 @@ class EventCaptionPipeline:
                     results.append(item)
 
                     if self.config.save_every_event:
+                        stage = "save_json_success"
                         save_json(results, output_path)
 
                 except Exception as e:
@@ -171,9 +180,24 @@ class EventCaptionPipeline:
                     results.append(error_item)
 
                     if self.config.save_every_event:
-                        save_json(results, output_path)
+                        try:
+                            save_json(results, output_path)
+                        except Exception as save_error:
+                            print(
+                                f"[ERROR] video={video_id}, event_index={event_index}, "
+                                f"stage=save_json_error_item, output_path={output_path}: {repr(save_error)}"
+                            )
 
-                    print(f"[ERROR] video={video_id}, event_index={event_index}: {repr(e)}")
+                    clip_exists = bool(clip_path is not None and clip_path.exists())
+                    clip_size = clip_path.stat().st_size if clip_exists else None
+                    print(
+                        f"[ERROR] video={video_id}, event_index={event_index}, stage={stage}, "
+                        f"video_path={video_path}, output_path={output_path}, "
+                        f"clip_path={clip_path}, clip_exists={clip_exists}, clip_size={clip_size}: {repr(e)}"
+                    )
+                    if isinstance(e, PermissionError):
+                        print("[TRACEBACK]")
+                        print(traceback.format_exc())
 
         save_json(results, output_path)
         print(f"[DONE] Saved: {output_path}")
