@@ -1,6 +1,6 @@
 import json
 from pathlib import Path
-from typing import Any, List, Dict
+from typing import Any, List, Dict, Optional
 
 
 VIDEO_EXTS = {".mp4", ".mkv", ".avi", ".mov", ".webm", ".m4v"}
@@ -29,6 +29,29 @@ def list_videos(videos_dir: Path) -> List[Path]:
     ]
     videos = sorted(videos, key=lambda p: p.name)
     return videos
+
+
+def list_event_video_ids(event_output_dir: Path) -> List[str]:
+    if not event_output_dir.exists():
+        raise FileNotFoundError(f"event_output_dir does not exist: {event_output_dir}")
+
+    video_ids = [
+        p.name for p in event_output_dir.iterdir()
+        if p.is_dir() and (p / "events.json").exists()
+    ]
+    return sorted(video_ids)
+
+
+def resolve_video_path(videos_dir: Path, video_id: str) -> Optional[Path]:
+    for ext in sorted(VIDEO_EXTS):
+        path = videos_dir / f"{video_id}{ext}"
+        if path.exists() and path.is_file():
+            return path
+    return None
+
+
+def get_event_json_from_output(event_output_dir: Path, video_id: str) -> Path:
+    return event_output_dir / video_id / "events.json"
 
 
 def get_sidecar_json(json_dir: Path, video_path: Path) -> Path:

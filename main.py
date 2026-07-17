@@ -11,7 +11,7 @@ def parse_args():
     )
 
     parser.add_argument("--videos_dir", type=Path, required=True)
-    parser.add_argument("--events_dir", type=Path, required=True)
+    parser.add_argument("--event_output_dir", type=Path, required=True)
     parser.add_argument("--subtitles_dir", type=Path, required=True)
     parser.add_argument("--model_path", type=Path, required=True)
     parser.add_argument("--output_dir", type=Path, required=True)
@@ -22,6 +22,13 @@ def parse_args():
         type=int,
         default=None,
         help="Exclusive end index. Example: 0 100 processes video indices 0..99.",
+    )
+    parser.add_argument(
+        "--video_ids",
+        type=str,
+        nargs="+",
+        default=None,
+        help="Optional list of video IDs. If provided, only these videos are processed and start/end index are ignored.",
     )
 
     parser.add_argument("--video_sample_fps", type=float, default=0.5)
@@ -64,13 +71,14 @@ def main():
 
     config = CaptionConfig(
         videos_dir=args.videos_dir,
-        events_dir=args.events_dir,
+        event_output_dir=args.event_output_dir,
         subtitles_dir=args.subtitles_dir,
         model_path=args.model_path,
         output_dir=args.output_dir,
 
         start_index=args.start_index,
         end_index=args.end_index,
+        video_ids=args.video_ids,
 
         video_sample_fps=args.video_sample_fps,
         min_pixels=args.min_pixels,

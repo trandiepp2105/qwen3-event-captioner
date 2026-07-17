@@ -1,18 +1,19 @@
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Optional
+from typing import Optional, List
 
 
 @dataclass
 class CaptionConfig:
     videos_dir: Path
-    events_dir: Path
+    event_output_dir: Path
     subtitles_dir: Path
     model_path: Path
     output_dir: Path
 
     start_index: int = 0
     end_index: Optional[int] = None
+    video_ids: Optional[List[str]] = None
 
     # Video input to Qwen3-VL. This is sampling FPS inside each event clip.
     # Lower values are faster and use less VRAM.
