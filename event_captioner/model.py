@@ -1,4 +1,5 @@
 import json
+import os
 import re
 from pathlib import Path
 from typing import Any, Dict, Tuple
@@ -91,9 +92,51 @@ def _normalize_process_vision_output(out):
     return image_inputs, video_inputs, video_kwargs or {}
 
 
+def _prepare_triton_ptxas_permissions() -> None:
+    """Best-effort fix for environments where Triton bundles ptxas binaries
+    without execute permission, which triggers PermissionError during kernel
+    compilation on first generate() call.
+    """
+    try:
+        import triton  # type: ignore
+    except Exception:
+        return
+
+    triton_root = Path(triton.__file__).resolve().parent
+    bin_dir = triton_root / "backends" / "nvidia" / "bin"
+    if not bin_dir.exists():
+        return
+
+    executable_candidates = []
+    for path in sorted(bin_dir.glob("ptxas*")):
+        try:
+            current_mode = path.stat().st_mode
+            desired_mode = current_mode | 0o111
+            if desired_mode != current_mode:
+                os.chmod(path, desired_mode)
+            if os.access(path, os.X_OK):
+                executable_candidates.append(path)
+        except OSError:
+            continue
+
+    # Help Triton find an executable path explicitly when possible.
+    preferred = None
+    for name in ("ptxas", "ptxas-blackwell"):
+        candidate = bin_dir / name
+        if candidate.exists() and os.access(candidate, os.X_OK):
+            preferred = candidate
+            break
+    if preferred is None and executable_candidates:
+        preferred = executable_candidates[0]
+
+    if preferred is not None:
+        os.environ.setdefault("TRITON_PTXAS_PATH", str(preferred))
+
+
 class Qwen3EventCaptioner:
     def __init__(self, config: CaptionConfig):
         self.config = config
+        _prepare_triton_ptxas_permissions()
 
         dtype = _dtype_from_string(config.torch_dtype)
 
