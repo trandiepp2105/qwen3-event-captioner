@@ -8,28 +8,35 @@ def collect_event_subtitles(
     event_end_sec: float,
     video_fps: float,
 ) -> List[Dict[str, Any]]:
-    """Collect subtitle items whose frame span overlaps the event time span."""
-    event_start_frame = event_start_sec * video_fps
-    event_end_frame = event_end_sec * video_fps
+    """Collect subtitle items whose time span overlaps the event time span.
+
+    Prefer start_time_sec/end_time_sec if already present in the subtitle item.
+    Fall back to frame_start/frame_end only for backward compatibility.
+    """
 
     selected = []
     for item in subtitles:
-        if "frame_start" not in item or "frame_end" not in item:
-            continue
-
-        sub_start_frame = float(item["frame_start"])
-        sub_end_frame = float(item["frame_end"])
-
-        # Overlap condition.
-        if sub_end_frame < event_start_frame or sub_start_frame > event_end_frame:
+        if "start_time_sec" in item and "end_time_sec" in item:
+            abs_start_sec = float(item["start_time_sec"])
+            abs_end_sec = float(item["end_time_sec"])
+        elif "frame_start" in item and "frame_end" in item:
+            sub_start_frame = float(item["frame_start"])
+            sub_end_frame = float(item["frame_end"])
+            abs_start_sec = sub_start_frame / video_fps
+            abs_end_sec = sub_end_frame / video_fps
+        else:
             continue
 
         text = str(item.get("text", "")).replace("\n", " ").strip()
         if not text:
             continue
 
-        abs_start_sec = sub_start_frame / video_fps
-        abs_end_sec = sub_end_frame / video_fps
+        if abs_end_sec < abs_start_sec:
+            abs_end_sec = abs_start_sec
+
+        # Overlap condition on absolute time.
+        if abs_end_sec < event_start_sec or abs_start_sec > event_end_sec:
+            continue
 
         selected.append({
             "start_time_sec": round(abs_start_sec, 3),

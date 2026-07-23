@@ -36,11 +36,14 @@ Each subtitle JSON file is a list of subtitle items:
 {
   "frame_start": 36594,
   "frame_end": 36660,
+  "start_time_sec": 1463.76,
+  "end_time_sec": 1466.4,
   "text": "subtitle text"
 }
 ```
 
-Subtitle time is computed using the FPS of the corresponding video.
+The module now prefers `start_time_sec` and `end_time_sec` directly if they are present.
+If they are missing, it falls back to computing time from `frame_start` and `frame_end` using the video FPS.
 
 ## Output
 
